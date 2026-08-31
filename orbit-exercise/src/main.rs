@@ -47,7 +47,7 @@ fn model_matrix(spin: f32, orbit: f32) -> Mat4 {
     // ================= STAGE 1 (given): SPIN IN PLACE ===================
     // Rotate the cube about its own center, THEN push it out to radius r
     // (right-to-left: spin_rot acts first, then trans). It spins in place.
-    orbit_rot * spin_rot * trans
+    orbit_rot * trans
 
     // ================= STAGE 2 (TODO): ORBIT THE CENTER =================
     // Right now the cube only spins in place. Make it travel AROUND the
