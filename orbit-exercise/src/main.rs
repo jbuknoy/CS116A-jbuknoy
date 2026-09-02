@@ -24,7 +24,7 @@ use macroquad::prelude::*;
 // macroquad. Same API as the `glam` examples in the lecture slides.
 
 const ORBIT_RADIUS: f32 = 3.0; // how far the cube sits from the center
-const ORBIT_CENTER: Vec3 = vec3(0.0, 0.0, 0.0); // the point we orbit
+const ORBIT_CENTER: Vec3 = vec3(3.0, 2.0, 0.0); // the point we orbit
 
 // -------------------------------------------------------------------------
 // THE EXERCISE.  `spin` and `orbit` are the current rotation angles (radians)
@@ -44,24 +44,33 @@ fn model_matrix(spin: f32, orbit: f32) -> Mat4 {
     // Slow rotation about Y -- used to swing the whole offset around:
     let orbit_rot = Mat4::from_rotation_y(orbit);
 
+    let model_scale = Mat4::from_scale(vec3(0.5, 0.5, 0.5));
+
+    let offset = Mat4::from_translation(ORBIT_CENTER);
+
     // ================= STAGE 1 (given): SPIN IN PLACE ===================
     // Rotate the cube about its own center, THEN push it out to radius r
     // (right-to-left: spin_rot acts first, then trans). It spins in place.
-    orbit_rot * trans
-
+    //orbit_rot * spin_rot * trans
+    //trans * model_scale
+    // Spin in place: trans * spin_rot
     // ================= STAGE 2 (TODO): ORBIT THE CENTER =================
     // Right now the cube only spins in place. Make it travel AROUND the
     // center instead, riding the green guide ring.
     // Hint: it's the SAME two matrices as Stage 1 -- what has to change?
     // Replace the `trans * spin_rot` line above with your own combination.
+    // orbit_rot * trans
 
     // ============ STAGE 3 (TODO): ORBIT *AND* SPIN LOCALLY ==============
     // Once it orbits, also make it spin on its own axis as it travels --
     // watch the little R/G/B local axes on the cube. You'll need all three
     // building blocks for this one.
-    //
+    // orbit_rot * trans * spin_rot
     // Extension: to orbit a point OTHER than the origin, you'll have to
     // account for ORBIT_CENTER. Change ORBIT_CENTER, see what breaks, fix it.
+    //
+    // ============ STAGE 4 (In-Class): For fun scaled + offset ===================
+    offset * orbit_rot * trans * spin_rot * model_scale
 }
 
 // -------------------------------------------------------------------------
@@ -93,6 +102,7 @@ async fn main() {
 
     let mut paused = false;
     let mut show_guide = true;
+    let mut fullscreen = false;
 
     loop {
         // --- input ------------------------------------------------------
@@ -101,6 +111,10 @@ async fn main() {
         }
         if is_key_pressed(KeyCode::G) {
             show_guide = !show_guide;
+        }
+        if is_key_pressed(KeyCode::F) {
+            fullscreen = !fullscreen;
+            set_fullscreen(fullscreen);
         }
         // Grow each angle by (speed * time-since-last-frame). Multiplying by
         // the frame time keeps the turn rate steady regardless of frame rate;
