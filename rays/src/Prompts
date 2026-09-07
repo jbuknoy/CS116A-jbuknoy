@@ -1,0 +1,8 @@
+Prompts used for this project:
+
+1. Example of implementing a struct in Rust
+2. Writing unit tests in Rust
+3. Brief summary of Rays and their context in Rust
+4. What is a fmt:Display
+5. Evaluating a point of a ray given floating point value t, and examples
+6. Accessor methods for a struct
