@@ -1,0 +1,11 @@
+[package]
+name = "ray_tracer"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+glam = "0.30"
+image = { version = "0.25", default-features = false, features = ["png"] }
+[[bin]]
+name = "ray_tracer"
+path = "main.rs"
