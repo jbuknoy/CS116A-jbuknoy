@@ -27,7 +27,8 @@ pub struct HitRecord<'a> {
 /// Every shape has a `Transform` (translation, rotation, scale) and a
 /// `Material`. Each implementation supplies its own `hit` method. A scene
 /// stores `Box<dyn Shape>` so that different shape types can be mixed freely.
-pub trait Shape {
+/// Shapes must be 'Sync' so that the renderer can test them from several threads
+pub trait Shape: Sync {
     fn transform(&self) -> &Transform;
 
     fn material(&self) -> &Material;

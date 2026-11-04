@@ -1,48 +1,63 @@
-//! Entry point: builds four demo scenes and renders each to `renders/*.png`.
+//! Entry point: builds demo scenes and renders each to `renders/*.png`.
 //!
-//! # Program overview
+//! ```text
+//! cargo run --release              # mesh demos (Stage 3, the default)
+//! cargo run --release -- spheres   # the four-sphere images from Stage 2
+//! cargo run --release -- all       # both
+//! cargo run --release -- meshes scene_left   # only images whose name contains "scene_left"
+//! ```
+//!
+//! # Program overview (read the files in this order)
 //!
 //! 1. `ray.rs`, `camera.rs`: a camera turns a pixel into a `Ray`.
 //! 2. `transform.rs`: each shape's translate/rotate/scale, plus its inverse.
 //! 3. `shape.rs`: the `Shape` trait and `HitRecord` (what a hit reports).
-//! 4. `sphere.rs`, `plane.rs`: the two shapes; each implements `Shape::hit`.
-//! 5. `material.rs`, `light.rs`: surface colors and point lights, and the
+//! 4. `sphere.rs`, `plane.rs`: simple analytic shapes.
+//! 5. `polymesh.rs`: indexed triangle mesh, triangle hit test, normal
+//!    interpolation.
+//! 6. `obj.rs`: reads `.obj` files (vertices, normals, triangles) into a
+//!    `PolyMesh`.
+//! 7. `material.rs`, `light.rs`: surface colors and point lights, and the
 //!    Blinn-Phong `shade_pixel` function (including hard shadows).
-//! 6. `scene.rs`: stores shapes and lights; finds the closest hit.
-//! 7. `render.rs`: loops over pixels, traces rays, writes to the `Film`.
-//! 8. `film.rs`: the pixel buffer, saved as a PNG.
+//! 8. `scene.rs`: stores shapes and lights; finds the closest hit.
+//! 9. `render.rs`: loops over pixels, traces rays, writes to the `Film`.
+//! 10. `film.rs`: the pixel buffer, saved as a PNG.
+//! 11. `mesh_scenes.rs`, `sphere_scenes.rs`: the demo scenes rendered here.
 //!
 //! # Per-pixel flow
 //!
 //! ```text
 //! camera.ray(s, t) -> scene.closest_hit(ray) -> shade_pixel(ray, hit, scene)
-//!                                                  |-> shadow ray per light
-//!                                                  `-> Blinn-Phong sum
+//!                        |                         |-> shadow ray per light
+//!                        |                         `-> Blinn-Phong sum
+//!                        `-> each shape's hit(); a PolyMesh calls hit() on
+//!                            every triangle and interpolates the normal
 //! ```
 
 mod camera;
 mod film;
 mod light;
 mod material;
+mod mesh_scenes;
+mod obj;
 mod plane;
+mod polymesh;
 mod ray;
 mod render;
 mod scene;
 mod shape;
 mod sphere;
+mod sphere_scenes;
 mod transform;
 
 use std::error::Error;
 use std::fs;
+use std::time::Instant;
 
 use camera::Camera;
 use glam::Vec3;
-use light::PointLight;
-use material::Material;
-use plane::Plane;
+use mesh_scenes::Demo;
 use render::render_scene;
-use scene::Scene;
-use sphere::Sphere;
 
 const WIDTH: u32 = 1024;
 const HEIGHT: u32 = 768;
@@ -51,182 +66,110 @@ const ASPECT: f32 = WIDTH as f32 / HEIGHT as f32;
 /// Sub-pixel samples per axis (3 x 3 = 9 rays per pixel) for smooth edges.
 const SAMPLES_PER_AXIS: u32 = 3;
 
-const SPHERE_RADIUS: f32 = 1.0;
+/// The vase / table / backdrop scene (objects named Backdrop, Table, Vase).
+/// Replace this file with your own Blender export.
+const SCENE_PATH: &str = "assets/scene.obj";
 
-/// Centers of the four spheres. They rest on the ground plane `y = 0` and
-/// are staggered in depth so their shadows and reflections stay readable.
-fn sphere_centers() -> [Vec3; 4] {
-    [
-        Vec3::new(-3.3, SPHERE_RADIUS, -1.0),
-        Vec3::new(-1.1, SPHERE_RADIUS, -2.4),
-        Vec3::new(1.1, SPHERE_RADIUS, -2.4),
-        Vec3::new(3.3, SPHERE_RADIUS, -1.0),
+/// Any triangle `.obj` with vertices and normals (e.g. a public-domain model).
+const MODEL_PATH: &str = "assets/model.obj";
+
+/// Renders one demo and saves it under `renders/`.
+fn render_demo(demo: &Demo) -> Result<(), Box<dyn Error>> {
+    let start = Instant::now();
+    let film = render_scene(&demo.camera, &demo.scene, WIDTH, HEIGHT, SAMPLES_PER_AXIS);
+    let path = format!("renders/{}", demo.file);
+
+    film.save_png(&path)?;
+    println!("Saved {path} ({:.1}s)", start.elapsed().as_secs_f32());
+
+    Ok(())
+}
+
+/// Stage 2: four spheres on a ground plane, four lighting setups.
+fn sphere_demos() -> Vec<Demo> {
+    // The camera sits above and in front of the spheres, looking down at
+    // them so the ground plane fills the background.
+    let camera = || {
+        Camera::new(
+            Vec3::new(0.0, 5.0, 9.0),
+            Vec3::new(0.0, 0.3, -2.0),
+            ASPECT,
+            40.0_f32.to_radians(),
+        )
+    };
+
+    vec![
+        Demo {
+            file: "lambert.png".into(),
+            scene: sphere_scenes::lambert_scene(),
+            camera: camera(),
+        },
+        Demo {
+            file: "blinn_phong.png".into(),
+            scene: sphere_scenes::blinn_phong_scene(),
+            camera: camera(),
+        },
+        Demo {
+            file: "dramatic.png".into(),
+            scene: sphere_scenes::dramatic_scene(),
+            camera: camera(),
+        },
+        Demo {
+            file: "shininess.png".into(),
+            scene: sphere_scenes::shininess_scene(),
+            camera: camera(),
+        },
     ]
 }
 
-/// Builds a scene of four spheres (one material each) on a ground plane.
-fn four_spheres(ground: Material, materials: [Material; 4]) -> Scene {
-    let mut scene = Scene::new();
+/// Stage 3: hardcoded meshes, an `.obj` model, and the vase/table/backdrop
+/// scene. A missing or unreadable `.obj` is reported and skipped.
+fn mesh_demos() -> Vec<Demo> {
+    let mut demos = vec![
+        mesh_scenes::pyramid_demo(ASPECT),
+        mesh_scenes::smooth_demo(ASPECT),
+    ];
 
-    scene.add_shape(Plane::horizontal(0.0, ground));
-
-    for (center, material) in sphere_centers().into_iter().zip(materials) {
-        scene.add_shape(Sphere::with_radius(SPHERE_RADIUS, center, material));
+    match mesh_scenes::model_demo(MODEL_PATH, ASPECT) {
+        Ok(demo) => demos.push(demo),
+        Err(error) => eprintln!("Skipping {MODEL_PATH}: {error}"),
     }
 
-    scene
+    match mesh_scenes::room_demos(SCENE_PATH, ASPECT) {
+        Ok(room) => demos.extend(room),
+        Err(error) => eprintln!("Skipping {SCENE_PATH}: {error}"),
+    }
+
+    demos
 }
 
-fn matte(r: f32, g: f32, b: f32) -> Material {
-    Material::lambert(Vec3::new(r, g, b))
-}
-
-fn glossy(diffuse: Vec3, specular: Vec3, shininess: f32) -> Material {
-    Material::new(diffuse, specular, shininess)
-}
-
-/// Image 1: Lambert shading only (no specular), warm key light plus cool fill.
-fn lambert_scene() -> Scene {
-    let mut scene = four_spheres(
-        matte(0.72, 0.72, 0.70),
-        [
-            matte(0.85, 0.15, 0.15),
-            matte(0.15, 0.65, 0.25),
-            matte(0.20, 0.30, 0.85),
-            matte(0.90, 0.75, 0.15),
-        ],
-    );
-
-    scene.set_ambient(Vec3::splat(0.07));
-    scene.set_sky(Vec3::new(0.75, 0.82, 0.92), Vec3::new(0.25, 0.42, 0.72));
-    scene.add_light(PointLight::new(
-        Vec3::new(-6.0, 9.0, 4.0),
-        Vec3::new(0.95, 0.88, 0.78),
-    ));
-    scene.add_light(PointLight::new(
-        Vec3::new(7.0, 5.0, 3.0),
-        Vec3::new(0.22, 0.28, 0.42),
-    ));
-
-    scene
-}
-
-/// Image 2: Blinn-Phong with a mix of glossy and semi-glossy materials.
-fn blinn_phong_scene() -> Scene {
-    let mut scene = four_spheres(
-        glossy(Vec3::new(0.35, 0.36, 0.40), Vec3::splat(0.25), 30.0),
-        [
-            glossy(Vec3::new(0.80, 0.10, 0.12), Vec3::splat(0.90), 90.0),
-            glossy(Vec3::new(0.10, 0.55, 0.35), Vec3::splat(0.55), 35.0),
-            glossy(Vec3::new(0.15, 0.25, 0.80), Vec3::splat(1.00), 200.0),
-            glossy(
-                Vec3::new(0.75, 0.55, 0.15),
-                Vec3::new(1.0, 0.85, 0.50),
-                55.0,
-            ),
-        ],
-    );
-
-    scene.set_ambient(Vec3::splat(0.06));
-    scene.set_sky(Vec3::new(0.62, 0.66, 0.74), Vec3::new(0.12, 0.16, 0.32));
-    scene.add_light(PointLight::new(
-        Vec3::new(-5.0, 8.0, 5.0),
-        Vec3::new(0.90, 0.88, 0.85),
-    ));
-    scene.add_light(PointLight::new(
-        Vec3::new(6.0, 6.0, 4.0),
-        Vec3::new(0.45, 0.50, 0.65),
-    ));
-
-    scene
-}
-
-/// Image 3: dramatic low warm light with long shadows plus a teal back light.
-fn dramatic_scene() -> Scene {
-    let mut scene = four_spheres(
-        glossy(Vec3::new(0.22, 0.20, 0.24), Vec3::splat(0.35), 60.0),
-        [
-            glossy(Vec3::new(0.85, 0.85, 0.80), Vec3::splat(0.80), 120.0),
-            glossy(
-                Vec3::new(0.72, 0.38, 0.20),
-                Vec3::new(0.95, 0.60, 0.35),
-                40.0,
-            ),
-            glossy(Vec3::new(0.35, 0.15, 0.55), Vec3::splat(0.70), 80.0),
-            glossy(Vec3::new(0.30, 0.75, 0.60), Vec3::splat(0.50), 25.0),
-        ],
-    );
-
-    scene.set_ambient(Vec3::new(0.04, 0.05, 0.08));
-    scene.set_sky(Vec3::new(0.35, 0.22, 0.20), Vec3::new(0.03, 0.04, 0.10));
-    scene.add_light(PointLight::new(
-        Vec3::new(-7.0, 3.5, 4.0),
-        Vec3::new(1.00, 0.72, 0.42),
-    ));
-    scene.add_light(PointLight::new(
-        Vec3::new(4.0, 5.0, -9.0),
-        Vec3::new(0.15, 0.55, 0.60),
-    ));
-
-    scene
-}
-
-/// Image 4: identical red spheres whose shininess increases left to right.
-fn shininess_scene() -> Scene {
-    let red = Vec3::new(0.70, 0.08, 0.10);
-    let white = Vec3::splat(0.90);
-
-    let mut scene = four_spheres(
-        matte(0.55, 0.55, 0.58),
-        [
-            glossy(red, white, 4.0),
-            glossy(red, white, 20.0),
-            glossy(red, white, 80.0),
-            glossy(red, white, 400.0),
-        ],
-    );
-
-    scene.set_ambient(Vec3::splat(0.06));
-    scene.set_sky(Vec3::new(0.70, 0.74, 0.80), Vec3::new(0.20, 0.28, 0.45));
-    scene.add_light(PointLight::new(
-        Vec3::new(-4.0, 8.0, 6.0),
-        Vec3::new(0.95, 0.95, 0.95),
-    ));
-    scene.add_light(PointLight::new(
-        Vec3::new(6.0, 5.0, 5.0),
-        Vec3::new(0.30, 0.32, 0.38),
-    ));
-
-    scene
-}
-
-/// Renders every demo scene from one shared camera and saves it as a PNG.
 fn main() -> Result<(), Box<dyn Error>> {
-    // The camera sits above and in front of the spheres, looking down at
-    // them so the ground plane fills the background.
-    let camera = Camera::new(
-        Vec3::new(0.0, 5.0, 9.0),
-        Vec3::new(0.0, 0.3, -2.0),
-        ASPECT,
-        40.0_f32.to_radians(),
-    );
+    let mode = std::env::args().nth(1).unwrap_or_else(|| "meshes".into());
 
-    // (output file name, scene) pairs.
-    let images = [
-        ("lambert.png", lambert_scene()),
-        ("blinn_phong.png", blinn_phong_scene()),
-        ("dramatic.png", dramatic_scene()),
-        ("shininess.png", shininess_scene()),
-    ];
+    let demos = match mode.as_str() {
+        "spheres" => sphere_demos(),
+        "meshes" => mesh_demos(),
+        "all" => {
+            let mut all = sphere_demos();
+            all.extend(mesh_demos());
+            all
+        }
+        other => {
+            eprintln!("Unknown mode '{other}'. Use: spheres, meshes or all.");
+            std::process::exit(2);
+        }
+    };
+
+    // Optional second argument: only render images whose file name contains it.
+    let filter = std::env::args().nth(2);
 
     fs::create_dir_all("renders")?;
 
-    for (filename, scene) in images {
-        let film = render_scene(&camera, &scene, WIDTH, HEIGHT, SAMPLES_PER_AXIS);
-        let path = format!("renders/{filename}");
-
-        film.save_png(&path)?;
-        println!("Saved {path}");
+    for demo in demos
+        .iter()
+        .filter(|d| filter.as_ref().is_none_or(|f| d.file.contains(f.as_str())))
+    {
+        render_demo(demo)?;
     }
 
     Ok(())
