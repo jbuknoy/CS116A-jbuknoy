@@ -148,7 +148,10 @@ fn matte(r: f32, g: f32, b: f32) -> Material {
 }
 
 fn ground() -> Plane {
-    Plane::horizontal(0.0, Material::new(Vec3::new(0.62, 0.62, 0.60), Vec3::splat(0.12), 20.0))
+    Plane::horizontal(
+        0.0,
+        Material::new(Vec3::new(0.62, 0.62, 0.60), Vec3::splat(0.12), 20.0),
+    )
 }
 
 /// Hard edges: a pyramid, turned so three faces face the camera.
@@ -165,13 +168,24 @@ pub fn pyramid_demo(aspect: f32) -> Demo {
     ));
     scene.set_ambient(Vec3::splat(0.07));
     scene.set_sky(Vec3::new(0.65, 0.70, 0.78), Vec3::new(0.2, 0.3, 0.5));
-    scene.add_light(PointLight::new(Vec3::new(-4.0, 6.0, 4.0), Vec3::new(0.90, 0.85, 0.75)));
-    scene.add_light(PointLight::new(Vec3::new(5.0, 3.0, 3.0), Vec3::new(0.30, 0.35, 0.50)));
+    scene.add_light(PointLight::new(
+        Vec3::new(-4.0, 6.0, 4.0),
+        Vec3::new(0.90, 0.85, 0.75),
+    ));
+    scene.add_light(PointLight::new(
+        Vec3::new(5.0, 3.0, 3.0),
+        Vec3::new(0.30, 0.35, 0.50),
+    ));
 
     Demo {
         file: "pyramid.png".into(),
         scene,
-        camera: Camera::new(Vec3::new(3.5, 3.0, 6.0), Vec3::new(0.0, 0.9, 0.0), aspect, fov()),
+        camera: Camera::new(
+            Vec3::new(3.5, 3.0, 6.0),
+            Vec3::new(0.0, 0.9, 0.0),
+            aspect,
+            fov(),
+        ),
     }
 }
 
@@ -191,13 +205,24 @@ pub fn smooth_demo(aspect: f32) -> Demo {
     }
     scene.set_ambient(Vec3::splat(0.07));
     scene.set_sky(Vec3::new(0.65, 0.70, 0.78), Vec3::new(0.2, 0.3, 0.5));
-    scene.add_light(PointLight::new(Vec3::new(-4.0, 6.0, 5.0), Vec3::new(0.90, 0.85, 0.75)));
-    scene.add_light(PointLight::new(Vec3::new(5.0, 3.0, 4.0), Vec3::new(0.30, 0.35, 0.50)));
+    scene.add_light(PointLight::new(
+        Vec3::new(-4.0, 6.0, 5.0),
+        Vec3::new(0.90, 0.85, 0.75),
+    ));
+    scene.add_light(PointLight::new(
+        Vec3::new(5.0, 3.0, 4.0),
+        Vec3::new(0.30, 0.35, 0.50),
+    ));
 
     Demo {
         file: "smooth_vs_flat.png".into(),
         scene,
-        camera: Camera::new(Vec3::new(0.0, 2.6, 6.5), Vec3::new(0.0, 0.9, 0.0), aspect, fov()),
+        camera: Camera::new(
+            Vec3::new(0.0, 2.6, 6.5),
+            Vec3::new(0.0, 0.9, 0.0),
+            aspect,
+            fov(),
+        ),
     }
 }
 
@@ -233,13 +258,24 @@ pub fn model_demo(path: &str, aspect: f32) -> Result<Demo, ObjError> {
     scene.add_shape(mesh);
     scene.set_ambient(Vec3::splat(0.07));
     scene.set_sky(Vec3::new(0.65, 0.70, 0.78), Vec3::new(0.2, 0.3, 0.5));
-    scene.add_light(PointLight::new(Vec3::new(-4.0, 6.0, 5.0), Vec3::new(0.90, 0.85, 0.75)));
-    scene.add_light(PointLight::new(Vec3::new(5.0, 3.0, 4.0), Vec3::new(0.30, 0.35, 0.50)));
+    scene.add_light(PointLight::new(
+        Vec3::new(-4.0, 6.0, 5.0),
+        Vec3::new(0.90, 0.85, 0.75),
+    ));
+    scene.add_light(PointLight::new(
+        Vec3::new(5.0, 3.0, 4.0),
+        Vec3::new(0.30, 0.35, 0.50),
+    ));
 
     Ok(Demo {
         file: "model.png".into(),
         scene,
-        camera: Camera::new(Vec3::new(2.5, 3.0, 6.5), Vec3::new(0.0, 1.2, 0.0), aspect, fov()),
+        camera: Camera::new(
+            Vec3::new(2.5, 3.0, 6.5),
+            Vec3::new(0.0, 1.2, 0.0),
+            aspect,
+            fov(),
+        ),
     })
 }
 
@@ -277,9 +313,18 @@ fn room_scene(model: &ObjModel) -> Scene {
     scene.set_sky(Vec3::new(0.3, 0.3, 0.33), Vec3::new(0.15, 0.15, 0.2));
     // Key (warm, front-left), fill (cool, front-right) and a back light that
     // adds a rim of light to the vase.
-    scene.add_light(PointLight::new(Vec3::new(3.0, 0.0, 8.0), Vec3::new(0.62, 0.56, 0.46)));
-    scene.add_light(PointLight::new(Vec3::new(-4.0, -5.0, 4.8), Vec3::new(0.22, 0.27, 0.38)));
-    scene.add_light(PointLight::new(Vec3::new(4.0, 1.0, 6.0), Vec3::new(0.22, 0.19, 0.15)));
+    scene.add_light(PointLight::new(
+        Vec3::new(3.0, 0.0, 8.0),
+        Vec3::new(0.62, 0.56, 0.46),
+    ));
+    scene.add_light(PointLight::new(
+        Vec3::new(-4.0, -5.0, 4.8),
+        Vec3::new(0.22, 0.27, 0.38),
+    ));
+    scene.add_light(PointLight::new(
+        Vec3::new(4.0, 1.0, 6.0),
+        Vec3::new(0.22, 0.19, 0.15),
+    ));
 
     scene
 }
@@ -287,13 +332,17 @@ fn room_scene(model: &ObjModel) -> Scene {
 /// The vase / table / backdrop scene from three camera angles.
 pub fn room_demos(path: &str, aspect: f32) -> Result<Vec<Demo>, ObjError> {
     let model = ObjModel::load(path)?;
-    println!("{path}: objects {:?}, {} triangles", model.group_names(), model.triangle_count());
+    println!(
+        "{path}: objects {:?}, {} triangles",
+        model.group_names(),
+        model.triangle_count()
+    );
 
-    let target = Vec3::new(0.0, 1.5, 0.0);
+    let target = Vec3::new(-1.1, 0.73, 0.8);
     let cameras = [
-        ("scene_front.png", Vec3::new(0.0, 2.6, 6.5)),
-        ("scene_left.png", Vec3::new(-5.5, 3.6, 5.8)),
-        ("scene_right.png", Vec3::new(5.2, 2.2, 5.2)),
+        ("scene_front.png", Vec3::new(4.5, 3.5, 6.2)),
+        ("scene_left.png", Vec3::new(-3.2, 5.0, 6.7)),
+        ("scene_right.png", Vec3::new(5.0, 5.0, -1.6)),
     ];
 
     Ok(cameras
@@ -328,7 +377,11 @@ mod tests {
 
         for (i, triangle) in mesh.triangles().iter().enumerate() {
             let face_normal = triangle.geometric_normal(mesh.vertices());
-            let center: Vec3 = mesh.triangle_vertices(i).iter().fold(Vec3::ZERO, |sum, &p| sum + p) / 3.0;
+            let center: Vec3 = mesh
+                .triangle_vertices(i)
+                .iter()
+                .fold(Vec3::ZERO, |sum, &p| sum + p)
+                / 3.0;
             assert!(face_normal.dot(center) > 0.0, "triangle {i} faces inward");
         }
     }

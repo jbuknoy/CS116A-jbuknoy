@@ -32,12 +32,62 @@ pub fn render_scene(
 ) -> Film {
     assert!(samples_per_axis >= 1, "At least one sample per pixel");
 
+    let threads = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .min(height as usize)
+        .max(1);
+
+    // Thread k renders rows k, k + threads, k + 2*threads, ... so that
+    // expensive and cheap parts of the image are spread evenly.
+    let rows: Vec<(u32, Vec<Vec3>)> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..threads)
+            .map(|k| {
+                scope.spawn(move || {
+                    (k as u32..height)
+                        .step_by(threads)
+                        .map(|y| {
+                            (
+                                y,
+                                render_row(camera, scene, y, width, height, samples_per_axis),
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+
+        handles
+            .into_iter()
+            .flat_map(|handle| handle.join().expect("render thread panicked"))
+            .collect()
+    });
+
     let mut film = Film::new(width, height);
+
+    for (y, colors) in rows {
+        for (x, color) in colors.into_iter().enumerate() {
+            film.set_pixel(x as u32, y, color);
+        }
+    }
+
+    film
+}
+
+/// Renders one row of pixels and returns their gamma-encoded colors.
+fn render_row(
+    camera: &Camera,
+    scene: &Scene,
+    y: u32,
+    width: u32,
+    height: u32,
+    samples_per_axis: u32,
+) -> Vec<Vec3> {
     let samples = samples_per_axis as f32;
     let sample_count = (samples_per_axis * samples_per_axis) as f32;
 
-    for y in 0..height {
-        for x in 0..width {
+    (0..width)
+        .map(|x| {
             let mut sum = Vec3::ZERO;
 
             for sy in 0..samples_per_axis {
@@ -50,12 +100,9 @@ pub fn render_scene(
                 }
             }
 
-            let linear = sum / sample_count;
-            film.set_pixel(x, y, linear.powf(1.0 / GAMMA));
-        }
-    }
-
-    film
+            (sum / sample_count).powf(1.0 / GAMMA)
+        })
+        .collect()
 }
 
 /// Returns the linear (not gamma-encoded) color seen along a ray: the
