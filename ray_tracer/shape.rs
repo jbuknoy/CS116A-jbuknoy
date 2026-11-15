@@ -20,6 +20,10 @@ pub struct HitRecord<'a> {
     pub normal: Vec3,
     /// Material of the shape that was hit.
     pub material: &'a Material,
+    /// Texture coordinates `(u, v)` of the hit, each in `0..=1`, for shapes
+    /// that can be textured (the sphere). `None` for shapes with no mapping;
+    /// the shader then uses the material's plain diffuse color.
+    pub uv: Option<(f32, f32)>,
 }
 
 /// A renderable shape.

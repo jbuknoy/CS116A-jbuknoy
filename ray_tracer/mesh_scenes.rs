@@ -200,7 +200,7 @@ pub fn smooth_demo(aspect: f32) -> Demo {
         scene.add_shape(icosphere(
             smooth,
             Transform::new(Vec3::new(x, 1.0, 0.0), Vec3::ZERO, Vec3::ONE),
-            material,
+            material.clone(),
         ));
     }
     scene.set_ambient(Vec3::splat(0.07));

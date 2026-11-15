@@ -49,6 +49,11 @@ impl Scene {
         self.sky_zenith = zenith;
     }
 
+    /// How many shapes the scene holds.
+    pub fn shape_count(&self) -> usize {
+        self.shapes.len()
+    }
+
     pub fn lights(&self) -> &[PointLight] {
         &self.lights
     }

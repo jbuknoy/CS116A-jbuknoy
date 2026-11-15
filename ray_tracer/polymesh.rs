@@ -370,6 +370,7 @@ impl Shape for PolyMesh {
             point: ray.at(hit.t),
             normal,
             material: &self.material,
+            uv: None,
         })
     }
 }

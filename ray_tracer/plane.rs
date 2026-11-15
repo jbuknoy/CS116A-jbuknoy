@@ -72,6 +72,7 @@ impl Shape for Plane {
             point: ray.at(t),
             normal,
             material: &self.material,
+            uv: None,
         })
     }
 }

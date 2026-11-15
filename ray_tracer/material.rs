@@ -3,12 +3,20 @@
 //! Blinn-Phong covers Lambert as a special case: set the specular color to
 //! black and only the diffuse `n.l` term remains. Shadows are hard shadows:
 //! each light is skipped if a shadow ray toward it hits any shape first.
+//!
+//! A material can also carry a `Texture`. When the hit reports `(u, v)`
+//! coordinates, the color looked up in the picture replaces the plain diffuse
+//! color in the shader (tinted by `diffuse`, so keep it white to show the
+//! picture's own colors). The specular highlight is unchanged.
+
+use std::sync::Arc;
 
 use glam::Vec3;
 
 use crate::ray::Ray;
 use crate::scene::Scene;
 use crate::shape::HitRecord;
+use crate::texture::Texture;
 
 /// How far shadow rays start above the surface, to avoid self-shadowing
 /// ("shadow acne") caused by floating-point error.
@@ -18,14 +26,21 @@ const SHADOW_BIAS: f32 = 1e-3;
 ///
 /// A purely diffuse (Lambert) surface is a Blinn-Phong material whose
 /// specular color is black.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Material {
-    /// Diffuse (base) color, `k_d`.
+    /// Diffuse (base) color, `k_d`. With a texture it is a tint that is
+    /// multiplied with the picture's color (white leaves the picture as is).
     pub diffuse: Vec3,
     /// Specular highlight color, `k_s`.
     pub specular: Vec3,
     /// Phong power `p`: larger values give smaller, sharper highlights.
     pub shininess: f32,
+    /// Light the surface gives off by itself, added to the shaded color
+    /// whether or not any light reaches it. Zero for ordinary surfaces.
+    pub emission: Vec3,
+    /// Optional picture that replaces the diffuse color point by point.
+    /// Shared (`Arc`) so many shapes can use one loaded image.
+    pub texture: Option<Arc<Texture>>,
 }
 
 impl Material {
@@ -36,6 +51,8 @@ impl Material {
             diffuse,
             specular,
             shininess,
+            emission: Vec3::ZERO,
+            texture: None,
         }
     }
 
@@ -43,25 +60,60 @@ impl Material {
     pub fn lambert(diffuse: Vec3) -> Self {
         Self::new(diffuse, Vec3::ZERO, 1.0)
     }
+
+    /// A surface that glows with `color` and ignores lights (for stars).
+    pub fn emissive(color: Vec3) -> Self {
+        Self {
+            emission: color,
+            ..Self::new(Vec3::ZERO, Vec3::ZERO, 1.0)
+        }
+    }
+
+    /// A textured material: the picture supplies the diffuse color and the
+    /// specular highlight is `specular` / `shininess`. The tint is white so
+    /// the picture's colors show as they are.
+    pub fn textured(texture: Arc<Texture>, specular: Vec3, shininess: f32) -> Self {
+        Self {
+            texture: Some(texture),
+            ..Self::new(Vec3::ONE, specular, shininess)
+        }
+    }
+
+    /// The diffuse color at a surface point: the texture color at `uv`
+    /// (times the `diffuse` tint) if there is both a texture and a `uv`,
+    /// otherwise just `diffuse`.
+    pub fn diffuse_at(&self, uv: Option<(f32, f32)>) -> Vec3 {
+        match (&self.texture, uv) {
+            (Some(texture), Some((u, v))) => self.diffuse * texture.sample(u, v),
+            _ => self.diffuse,
+        }
+    }
 }
 
 /// Computes the color seen along `ray` at the intersection `hit` using
 /// Blinn-Phong shading with hard shadows from point lights:
 ///
 /// ```text
-/// L = k_d * I_ambient
+/// L = emission
+///   + k_d * I_ambient
 ///   + sum over unshadowed lights of
 ///       I * ( k_d * max(0, n.l) + k_s * max(0, n.h)^p )
 /// ```
 ///
 /// where `l` points to the light, `v` points back to the viewer, and
-/// `h = normalize(l + v)` is the half vector. The result is not clamped.
+/// `h = normalize(l + v)` is the half vector. `k_d` is the material's
+/// diffuse color, or the texture color at the hit's `(u, v)` when the
+/// material has a texture. The result is not clamped.
 pub fn shade_pixel(ray: &Ray, hit: &HitRecord, scene: &Scene) -> Vec3 {
     let material = hit.material;
     let normal = hit.normal;
     let view = -ray.direction().normalize();
 
-    let mut color = material.diffuse * scene.ambient();
+    // The diffuse color comes from the texture when there is one: this is
+    // where the picture is "wrapped" onto the surface.
+    let diffuse_color = material.diffuse_at(hit.uv);
+
+    let mut color = material.emission + diffuse_color * scene.ambient();
 
     // Start shadow rays slightly off the surface.
     let shadow_origin = hit.point + normal * SHADOW_BIAS;
@@ -88,7 +140,7 @@ pub fn shade_pixel(ray: &Ray, hit: &HitRecord, scene: &Scene) -> Vec3 {
         let half = (light_dir + view).normalize();
         let n_dot_h = normal.dot(half).max(0.0);
 
-        let diffuse = material.diffuse * n_dot_l;
+        let diffuse = diffuse_color * n_dot_l;
         let specular = material.specular * n_dot_h.powf(material.shininess);
 
         color += light.intensity * (diffuse + specular);
@@ -216,5 +268,113 @@ mod tests {
         ));
 
         assert_eq!(sphere.material().shininess, 8.0);
+    }
+
+    // ----- textures and emission -----
+
+    use crate::texture::Texture;
+
+    fn unit_sphere(material: Material) -> Sphere {
+        Sphere::with_radius(1.0, Vec3::ZERO, material)
+    }
+
+    /// Shades the sphere at the point where a ray from +Z at `(x, y)` lands,
+    /// with only ambient light (so the result is exactly the diffuse color).
+    fn shade_ambient(material: Material, x: f32, y: f32) -> Vec3 {
+        let mut scene = Scene::new();
+        scene.set_ambient(Vec3::ONE);
+        scene.add_shape(unit_sphere(material));
+
+        let ray = Ray::new(Vec3::new(x, y, 5.0), Vec3::NEG_Z);
+        let hit = scene.closest_hit(&ray, 0.0, f32::INFINITY).unwrap();
+
+        shade_pixel(&ray, &hit, &scene)
+    }
+
+    #[test]
+    fn a_texture_replaces_the_diffuse_color() {
+        let texture = Arc::new(Texture::from_pixels(1, 1, vec![Vec3::new(0.2, 0.4, 0.6)]));
+        let material = Material::textured(texture, Vec3::ZERO, 1.0);
+
+        assert_vec3_approx(shade_ambient(material, 0.1, 0.1), Vec3::new(0.2, 0.4, 0.6));
+    }
+
+    #[test]
+    fn the_diffuse_color_tints_the_texture() {
+        let texture = Arc::new(Texture::from_pixels(1, 1, vec![Vec3::new(0.2, 0.4, 0.6)]));
+        let mut material = Material::textured(texture, Vec3::ZERO, 1.0);
+        material.diffuse = Vec3::new(0.5, 1.0, 1.0);
+
+        assert_vec3_approx(shade_ambient(material, 0.1, 0.1), Vec3::new(0.1, 0.4, 0.6));
+    }
+
+    #[test]
+    fn a_hit_without_uv_falls_back_to_the_plain_diffuse_color() {
+        let texture = Arc::new(Texture::from_pixels(1, 1, vec![Vec3::new(0.9, 0.0, 0.0)]));
+        let mut material = Material::textured(texture, Vec3::ZERO, 1.0);
+        material.diffuse = Vec3::new(0.3, 0.3, 0.3);
+
+        // A plane reports no (u, v).
+        assert_vec3_approx(material.diffuse_at(None), Vec3::splat(0.3));
+        let mut scene = Scene::new();
+        scene.set_ambient(Vec3::ONE);
+        scene.add_shape(Plane::horizontal(0.0, material));
+        let ray = Ray::new(Vec3::new(0.0, 1.0, 0.0), Vec3::NEG_Y);
+        let hit = scene.closest_hit(&ray, 0.0, f32::INFINITY).unwrap();
+
+        assert_vec3_approx(shade_pixel(&ray, &hit, &scene), Vec3::splat(0.3));
+    }
+
+    #[test]
+    fn north_is_up_on_a_textured_sphere() {
+        // Top row red, bottom row blue.
+        let texture = Arc::new(Texture::from_pixels(
+            1,
+            2,
+            vec![Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0)],
+        ));
+        let material = Material::textured(texture, Vec3::ZERO, 1.0);
+
+        assert_vec3_approx(shade_ambient(material.clone(), 0.0, 0.8), Vec3::new(1.0, 0.0, 0.0));
+        assert_vec3_approx(shade_ambient(material, 0.0, -0.8), Vec3::new(0.0, 0.0, 1.0));
+    }
+
+    #[test]
+    fn east_is_right_on_a_textured_sphere() {
+        // Left half red, right half green, seen from +Z.
+        let texture = Arc::new(Texture::from_pixels(
+            2,
+            1,
+            vec![Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0)],
+        ));
+        let material = Material::textured(texture, Vec3::ZERO, 1.0);
+
+        let right = shade_ambient(material.clone(), 0.8, 0.0);
+        let left = shade_ambient(material, -0.8, 0.0);
+
+        assert!(right.y > right.x, "right side should be green: {right}");
+        assert!(left.x > left.y, "left side should be red: {left}");
+    }
+
+    #[test]
+    fn specular_highlight_is_not_changed_by_the_texture() {
+        // Black texture: only the specular term can contribute light.
+        let texture = Arc::new(Texture::from_pixels(1, 1, vec![Vec3::ZERO]));
+        let mut scene = Scene::new();
+        scene.add_light(PointLight::new(Vec3::new(0.0, 0.0, 10.0), Vec3::ONE));
+        scene.add_shape(unit_sphere(Material::textured(texture, Vec3::ONE, 20.0)));
+
+        let ray = Ray::new(Vec3::new(0.0, 0.0, 5.0), Vec3::NEG_Z);
+        let hit = scene.closest_hit(&ray, 0.0, f32::INFINITY).unwrap();
+
+        // Light and viewer both straight ahead: n.h = 1, full highlight.
+        assert!(shade_pixel(&ray, &hit, &scene).x > 0.95);
+    }
+
+    #[test]
+    fn emissive_material_glows_without_any_light() {
+        let color = shade_ambient(Material::emissive(Vec3::new(1.0, 0.9, 0.7)), 0.0, 0.0);
+
+        assert_vec3_approx(color, Vec3::new(1.0, 0.9, 0.7));
     }
 }

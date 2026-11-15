@@ -1,9 +1,11 @@
 //! Entry point: builds demo scenes and renders each to `renders/*.png`.
 //!
 //! ```text
-//! cargo run --release              # mesh demos (Stage 3, the default)
+//! cargo run --release              # Earth + starfield, and the grid test (Stage 4, the default)
+//! cargo run --release -- earth     # just the Earth + starfield
+//! cargo run --release -- meshes    # mesh demos (Stage 3)
 //! cargo run --release -- spheres   # the four-sphere images from Stage 2
-//! cargo run --release -- all       # both
+//! cargo run --release -- all       # everything
 //! cargo run --release -- meshes scene_left   # only images whose name contains "scene_left"
 //! ```
 //!
@@ -22,7 +24,11 @@
 //! 8. `scene.rs`: stores shapes and lights; finds the closest hit.
 //! 9. `render.rs`: loops over pixels, traces rays, writes to the `Film`.
 //! 10. `film.rs`: the pixel buffer, saved as a PNG.
-//! 11. `mesh_scenes.rs`, `sphere_scenes.rs`: the demo scenes rendered here.
+//! 11. `texture.rs`: an image looked up by `(u, v)`; `sphere.rs` converts a
+//!     hit point to `(u, v)`; `material.rs` uses the texture color as the
+//!     diffuse color.
+//! 12. `earth_scenes.rs`, `mesh_scenes.rs`, `sphere_scenes.rs`: the demo
+//!     scenes rendered here.
 //!
 //! # Per-pixel flow
 //!
@@ -35,6 +41,7 @@
 //! ```
 
 mod camera;
+mod earth_scenes;
 mod film;
 mod light;
 mod material;
@@ -48,6 +55,7 @@ mod scene;
 mod shape;
 mod sphere;
 mod sphere_scenes;
+mod texture;
 mod transform;
 
 use std::error::Error;
@@ -69,6 +77,9 @@ const SAMPLES_PER_AXIS: u32 = 3;
 /// The vase / table / backdrop scene (objects named Backdrop, Table, Vase).
 /// Replace this file with your own Blender export.
 const SCENE_PATH: &str = "assets/scene.obj";
+
+/// The Earth map (NASA Blue Marble, 1024 x 512) for the texture-mapping demo.
+const EARTH_PATH: &str = "assets/earth-map.jpg";
 
 /// Any triangle `.obj` with vertices and normals (e.g. a public-domain model).
 const MODEL_PATH: &str = "assets/model.obj";
@@ -143,19 +154,37 @@ fn mesh_demos() -> Vec<Demo> {
     demos
 }
 
+/// Stage 4: the Earth map on a sphere against a starfield, plus a test grid on
+/// the same sphere for checking the mapping. A missing or unreadable texture
+/// is reported and skipped.
+fn earth_demos() -> Vec<Demo> {
+    let mut demos = Vec::new();
+
+    match earth_scenes::earth_demo(EARTH_PATH, ASPECT) {
+        Ok(demo) => demos.push(demo),
+        Err(error) => eprintln!("Skipping {EARTH_PATH}: {error}"),
+    }
+
+    demos.push(earth_scenes::grid_demo(ASPECT));
+
+    demos
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
-    let mode = std::env::args().nth(1).unwrap_or_else(|| "meshes".into());
+    let mode = std::env::args().nth(1).unwrap_or_else(|| "earth".into());
 
     let demos = match mode.as_str() {
+        "earth" => earth_demos(),
         "spheres" => sphere_demos(),
         "meshes" => mesh_demos(),
         "all" => {
             let mut all = sphere_demos();
             all.extend(mesh_demos());
+            all.extend(earth_demos());
             all
         }
         other => {
-            eprintln!("Unknown mode '{other}'. Use: spheres, meshes or all.");
+            eprintln!("Unknown mode '{other}'. Use: earth, spheres, meshes or all.");
             std::process::exit(2);
         }
     };
