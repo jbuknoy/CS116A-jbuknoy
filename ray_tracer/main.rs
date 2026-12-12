@@ -53,6 +53,7 @@ mod polymesh;
 mod ray;
 mod reflection;
 mod render;
+mod revolve;
 mod rng;
 mod scene;
 mod shape;
