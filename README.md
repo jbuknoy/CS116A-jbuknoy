@@ -43,10 +43,27 @@ cargo run --release -- metals                 # everything above except bug/meas
 cargo test --release                          # unit tests
 ```
 
-`SPP` sets samples per pixel (default 64). The images in `renders/` were made
-with `SPP=256` (hero, mirror) and `SPP=64` (bug). The hero takes about 5
-minutes at 256 spp on 2 cores; use `SPP=16` for a quick preview.
-`REF_SPP` sets the reference samples for `measure` (default 1024).
+`SPP` (an environment variable) sets samples per pixel; the default is 64.
+The images in `ray_tracer/renders/` were made with `SPP=256` (hero, mirror)
+and `SPP=64` (bug). Set it on its own line before the command:
+
+```text
+# macOS / Linux / Git Bash
+SPP=256 cargo run --release -- metals hero_metal
+
+# Windows PowerShell
+$env:SPP=256
+cargo run --release -- metals hero_metal
+
+# Windows Command Prompt (cmd)
+set SPP=256
+cargo run --release -- metals hero_metal
+```
+
+On Windows, `SPP` stays set for that terminal window; set it again to change
+it. The hero takes about 5 minutes at 256 spp on 2 cores (much less on a
+12-thread CPU); use `SPP=16` for a quick preview. `REF_SPP` sets the reference
+samples for `measure` (default 1024).
 
 Images are written to `ray_tracer/renders/`. Earlier course stages still run:
 `cargo run --release -- spheres | meshes | earth | all`.
