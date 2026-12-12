@@ -16,6 +16,7 @@
 
 use glam::Vec3;
 
+use crate::bvh::Bvh;
 use crate::material::Material;
 use crate::ray::Ray;
 use crate::shape::{HitRecord, Shape};
@@ -153,6 +154,11 @@ pub struct PolyMesh {
     /// Object-space bounding box (min, max), used to skip the whole mesh
     /// quickly when a ray cannot touch it.
     bounds: (Vec3, Vec3),
+    /// Bounding volume hierarchy over the triangles (see `bvh.rs`).
+    bvh: Bvh,
+    /// When false, `hit` tests every triangle (the Stage 3 behavior), kept
+    /// for correctness checks and before/after timing.
+    use_bvh: bool,
 }
 
 impl PolyMesh {
@@ -177,6 +183,7 @@ impl PolyMesh {
 
         let normals = normals.into_iter().map(Vec3::normalize_or_zero).collect();
         let bounds = compute_bounds(&vertices);
+        let bvh = Bvh::build(&vertices, &triangles);
 
         Self {
             vertices,
@@ -185,7 +192,35 @@ impl PolyMesh {
             transform,
             material,
             bounds,
+            bvh,
+            use_bvh: true,
         }
+    }
+
+    /// Turns the BVH on or off (off = test every triangle).
+    pub fn with_bvh(mut self, enabled: bool) -> Self {
+        self.use_bvh = enabled;
+        self
+    }
+
+    /// Number of BVH nodes.
+    pub fn bvh_node_count(&self) -> usize {
+        self.bvh.node_count()
+    }
+
+    /// Closest triangle hit by testing every triangle.
+    pub fn closest_triangle_linear(&self, ray: &Ray, t_min: f32, t_max: f32) -> Option<(usize, TriangleHit)> {
+        let mut closest = None;
+        let mut closest_t = t_max;
+
+        for (index, triangle) in self.triangles.iter().enumerate() {
+            if let Some(hit) = triangle.hit(&self.vertices, ray, t_min, closest_t) {
+                closest_t = hit.t;
+                closest = Some((index, hit));
+            }
+        }
+
+        closest
     }
 
     /// Builds a mesh from positions and faces with *flat* shading: every
@@ -343,16 +378,12 @@ impl Shape for PolyMesh {
             return None;
         }
 
-        // Linear search: call `hit` on every triangle and keep the closest.
-        let mut closest: Option<(usize, TriangleHit)> = None;
-        let mut closest_t = t_max;
-
-        for (index, triangle) in self.triangles.iter().enumerate() {
-            if let Some(hit) = triangle.hit(&self.vertices, &local, t_min, closest_t) {
-                closest_t = hit.t;
-                closest = Some((index, hit));
-            }
-        }
+        // Find the closest triangle: through the BVH, or by testing all.
+        let closest = if self.use_bvh {
+            self.bvh.closest_hit(&self.vertices, &self.triangles, &local, t_min, t_max)
+        } else {
+            self.closest_triangle_linear(&local, t_min, t_max)
+        };
 
         let (index, hit) = closest?;
         let object_normal =
@@ -378,6 +409,41 @@ impl Shape for PolyMesh {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bvh_matches_brute_force_on_a_sphere_mesh() {
+        use crate::revolve::{revolve, sphere_profile};
+
+        let mesh = revolve(&sphere_profile(1.0, 20), 40, false, Transform::identity(), material(), None);
+        let mut seed = 12345u32;
+        let mut rand = || {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed >> 8) as f32 / 16777216.0
+        };
+
+        for _ in 0..3000 {
+            let origin = Vec3::new(rand() * 6.0 - 3.0, rand() * 6.0 - 3.0, rand() * 6.0 - 3.0);
+            let target = Vec3::new(rand() * 2.0 - 1.0, rand() * 2.0 - 1.0, rand() * 2.0 - 1.0);
+            let ray = Ray::new(origin, target - origin);
+
+            let a = mesh.closest_triangle_linear(&ray, 1e-4, f32::INFINITY);
+            let b = mesh.bvh.closest_hit(&mesh.vertices, &mesh.triangles, &ray, 1e-4, f32::INFINITY);
+
+            assert_eq!(a.map(|h| h.0), b.map(|h| h.0));
+            if let (Some(a), Some(b)) = (a, b) {
+                assert!((a.1.t - b.1.t).abs() < 1e-5);
+            }
+        }
+    }
+
+    #[test]
+    fn bvh_has_fewer_nodes_than_twice_the_triangles() {
+        use crate::revolve::{revolve, sphere_profile};
+
+        let mesh = revolve(&sphere_profile(1.0, 20), 40, false, Transform::identity(), material(), None);
+
+        assert!(mesh.bvh_node_count() < 2 * mesh.triangle_count());
+    }
 
     fn assert_vec3_approx(actual: Vec3, expected: Vec3) {
         assert!(

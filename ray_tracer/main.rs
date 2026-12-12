@@ -41,6 +41,7 @@
 //! ```
 
 mod armor_scenes;
+mod bvh;
 mod camera;
 mod earth_scenes;
 mod film;
