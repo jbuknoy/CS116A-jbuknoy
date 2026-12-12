@@ -137,22 +137,22 @@ pub fn sword(tip: Vec3, yaw: f32, lean: f32, blade_m: Material, guard_m: Materia
     // Local point (x, y) on the sword -> world, rotated about the tip.
     let place = |x: f32, y: f32| tip + Vec3::new(c * x - s * y, s * x + c * y, 0.0);
 
-    let blade_len = 2.3;
+    let blade_len = 3.0;
     let guard_y = blade_len;
     let grip_len = 0.5;
 
     vec![
         blade(
             blade_len,
-            0.5,
-            0.13,
-            0.04,
+            0.6,
+            0.17,
+            0.045,
             Transform::new(tip, Vec3::new(0.0, yaw, lean), Vec3::ONE),
             blade_m,
         ),
         // Crossguard: a capsule lying along the sword's local X.
         revolve(
-            &capsule_profile(0.045, 0.42, 6),
+            &capsule_profile(0.055, 0.55, 6),
             24,
             false,
             Transform::new(place(0.0, guard_y), Vec3::new(FRAC_PI_2, yaw, lean), Vec3::ONE),
@@ -182,28 +182,31 @@ pub fn sword(tip: Vec3, yaw: f32, lean: f32, blade_m: Material, guard_m: Materia
 
 /// Hero scene: shield leaning at the back left, helmet at the center, sword
 /// planted on the right, all on the studio floor.
-pub fn hero_scene() -> Scene {
+pub fn hero_scene() -> (Scene, usize) {
+    let mut triangles = 0;
     let mut scene = studio();
 
     // Shield tilted back 20 degrees from vertical: rotating about X by
     // 70 degrees turns its face normal (+Y) to point up 20 degrees above
     // horizontal toward the camera. The bottom of the rim just touches y = 0.
-    let tilt = 70.0_f32.to_radians();
-    let lift = 1.5 * (20.0_f32.to_radians()).cos() + 0.07;
-    let shield_t = Transform::new(Vec3::new(-2.5, lift, -1.0), Vec3::new(tilt, 0.25, 0.0), Vec3::ONE);
+    let tilt = 80.0_f32.to_radians();
+    let lift = 1.5 * (10.0_f32.to_radians()).cos() + 0.07;
+    let shield_t = Transform::new(Vec3::new(-2.6, lift, -1.2), Vec3::new(tilt, 0.45, 0.0), Vec3::ONE);
 
     for mesh in shield(&shield_t, steel(0.18), bronze(0.06), gold(0.04)) {
+        triangles += mesh.triangle_count();
         scene.add_shape(mesh);
     }
 
-    let helmet_t = Transform::new(Vec3::new(0.1, 0.0, 1.0), Vec3::new(0.0, 0.5, 0.0), Vec3::splat(1.2));
+    let helmet_t = Transform::new(Vec3::new(0.1, 0.0, 1.0), Vec3::new(0.0, 0.5, 0.0), Vec3::splat(1.1));
 
     for mesh in helmet(&helmet_t, steel(0.02), gold(0.03)) {
+        triangles += mesh.triangle_count();
         scene.add_shape(mesh);
     }
 
     for mesh in sword(
-        Vec3::new(2.4, -0.02, 0.3),
+        Vec3::new(2.3, -0.02, 0.2),
         0.6,
         -0.10,
         steel(0.0),
@@ -211,11 +214,12 @@ pub fn hero_scene() -> Scene {
         bronze(0.28),
         gold(0.05),
     ) {
+        triangles += mesh.triangle_count();
         scene.add_shape(mesh);
     }
 
     let _ = PI;
-    scene
+    (scene, triangles)
 }
 
 #[cfg(test)]
@@ -268,6 +272,6 @@ mod tests {
     #[test]
     fn hero_scene_has_all_the_pieces() {
         // helmet 2 + shield 3 + sword 4 + floor 1
-        assert_eq!(hero_scene().shape_count(), 13);
+        assert_eq!(hero_scene().0.shape_count(), 13);
     }
 }

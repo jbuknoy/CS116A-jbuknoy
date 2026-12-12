@@ -6,6 +6,9 @@
 //! cargo run --release -- meshes    # mesh demos (Stage 3)
 //! cargo run --release -- spheres   # the four-sphere images from Stage 2
 //! cargo run --release -- all       # everything
+//! cargo run --release -- metals    # final project: metal check-in + hero images (SPP=256 for final quality)
+//! cargo run --release -- metals bug      # acne bug image
+//! cargo run --release -- metals measure  # noise vs samples
 //! cargo run --release -- meshes scene_left   # only images whose name contains "scene_left"
 //! ```
 //!
@@ -189,6 +192,59 @@ fn render_metal(file: &str, scene: &scene::Scene, camera: &Camera, options: &Ren
     Ok(())
 }
 
+/// Bug image: the same hero scene with the epsilon fix removed (`t_min = 0`,
+/// no reflection offset), which shows self-intersection "acne". The fixed
+/// image is `hero_metal.png`.
+fn bug_demo(camera: &Camera, scene: &scene::Scene, spp: u32) -> Result<(), Box<dyn Error>> {
+    let mut options = RenderOptions::new(Sampling::Jittered(spp), ReflectionMode::Fresnel);
+
+    options.t_min = 0.0;
+    options.reflection_bias = 0.0;
+    render_metal("hero_bug_acne.png", scene, camera, &options)
+}
+
+/// Noise measurement: RMS error of an `n`-sample render against a
+/// high-sample reference of the same scene, camera and resolution. The
+/// reference uses different random numbers (`seed`) than the test renders.
+fn measure(camera: &Camera, scene: &scene::Scene, triangles: usize) -> Result<(), Box<dyn Error>> {
+    let (w, h) = (512u32, 384u32);
+    let ref_spp: u32 = std::env::var("REF_SPP").ok().and_then(|v| v.parse().ok()).unwrap_or(1024);
+    let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+    let render_at = |spp: u32, seed: u32| {
+        let mut o = RenderOptions::new(Sampling::Jittered(spp), ReflectionMode::Fresnel);
+        o.seed = seed;
+        let start = Instant::now();
+        let film = render_with(camera, scene, w, h, &o);
+        (film, start.elapsed().as_secs_f32())
+    };
+
+    let (reference, ref_time) = render_at(ref_spp, 7_000_000);
+    reference.save_png("renders/measure_reference.png")?;
+    println!("reference: {ref_spp} spp, {ref_time:.1}s");
+
+    let mut csv = String::from("spp,rmse,seconds\n");
+    for spp in [1u32, 4, 16, 64, 256] {
+        let (film, secs) = render_at(spp, 0);
+        let mut sum = 0.0f64;
+
+        for y in 0..h {
+            for x in 0..w {
+                let d = film.get_pixel(x, y) - reference.get_pixel(x, y);
+                sum += (d.x * d.x + d.y * d.y + d.z * d.z) as f64 / 3.0;
+            }
+        }
+
+        let rmse = (sum / (w * h) as f64).sqrt();
+        println!("{spp:>4} spp  rmse {rmse:.4}  {secs:.1}s");
+        csv += &format!("{spp},{rmse:.5},{secs:.2}\n");
+    }
+
+    csv += &format!("# resolution {w}x{h}, reference {ref_spp} spp, triangles {triangles}, threads {threads}\n");
+    fs::write("renders/measure.csv", csv)?;
+
+    Ok(())
+}
+
 fn metal_demos(filter: Option<&str>) -> Result<(), Box<dyn Error>> {
     let camera = Camera::new(
         Vec3::new(0.0, 3.2, 9.5),
@@ -205,7 +261,14 @@ fn metal_demos(filter: Option<&str>) -> Result<(), Box<dyn Error>> {
         ASPECT,
         40.0_f32.to_radians(),
     );
-    let hero = armor_scenes::hero_scene();
+    let (hero, hero_triangles) = armor_scenes::hero_scene();
+
+    if filter == Some("bug") {
+        return bug_demo(&hero_camera, &hero, spp);
+    }
+    if filter == Some("measure") {
+        return measure(&hero_camera, &hero, hero_triangles);
+    }
 
     for (file, mode) in [
         ("hero_mirror.png", ReflectionMode::Mirror),

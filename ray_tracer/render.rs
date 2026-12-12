@@ -68,6 +68,14 @@ pub struct RenderOptions {
     pub reflection: ReflectionMode,
     /// Threads to use (0 = all available).
     pub threads: usize,
+    /// Smallest accepted hit distance for every ray (the "epsilon").
+    pub t_min: f32,
+    /// How far reflected rays start above the surface. Zero (with
+    /// `t_min = 0`) reproduces the self-intersection "acne" bug.
+    pub reflection_bias: f32,
+    /// Added to every pixel sample's random seed, so a measurement render
+    /// can use different random numbers than its reference.
+    pub seed: u32,
 }
 
 impl RenderOptions {
@@ -77,6 +85,9 @@ impl RenderOptions {
             max_depth: 5,
             reflection,
             threads: 0,
+            t_min: T_MIN,
+            reflection_bias: REFLECTION_BIAS,
+            seed: 0,
         }
     }
 }
@@ -174,7 +185,7 @@ fn render_row(
             let mut sum = Vec3::ZERO;
 
             for i in 0..count {
-                let mut rng = Rng::for_sample(x, y, i);
+                let mut rng = Rng::for_sample(x, y, i.wrapping_add(options.seed));
 
                 // Position inside the pixel, in 0..1 on both axes.
                 let (jx, jy) = match options.sampling {
@@ -203,7 +214,7 @@ fn render_row(
 /// color of the closest hit plus, for reflective materials, the Fresnel
 /// weighted color of the reflected ray; or the sky if the ray hits nothing.
 fn trace(scene: &Scene, ray: &Ray, depth: u32, options: &RenderOptions, rng: &mut Rng) -> Vec3 {
-    let Some(hit) = scene.closest_hit(ray, T_MIN, f32::INFINITY) else {
+    let Some(hit) = scene.closest_hit(ray, options.t_min, f32::INFINITY) else {
         return scene.background(ray);
     };
 
@@ -241,7 +252,7 @@ fn trace(scene: &Scene, ray: &Ray, depth: u32, options: &RenderOptions, rng: &mu
 
     let mirror = reflect(-view, normal);
     let direction = glossy_direction(mirror, normal, roughness, rng);
-    let origin = point + normal * REFLECTION_BIAS;
+    let origin = point + normal * options.reflection_bias;
     let reflected_ray = Ray::new(origin, direction);
 
     let reflected = if depth >= options.max_depth {
