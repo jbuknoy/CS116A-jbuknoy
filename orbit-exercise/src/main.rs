@@ -60,7 +60,10 @@ fn model_matrix(spin: f32, orbit: f32) -> Mat4 {
     // Hint: it's the SAME two matrices as Stage 1 -- what has to change?
     // Replace the `trans * spin_rot` line above with your own combination.
     // orbit_rot * trans
-
+    let a = force / p.mass;
+    p.vel += a * dt;
+    p.pos += p.vel * dt;
+    p.age += dt;
     // ============ STAGE 3 (TODO): ORBIT *AND* SPIN LOCALLY ==============
     // Once it orbits, also make it spin on its own axis as it travels --
     // watch the little R/G/B local axes on the cube. You'll need all three
@@ -68,7 +71,18 @@ fn model_matrix(spin: f32, orbit: f32) -> Mat4 {
     // orbit_rot * trans * spin_rot
     // Extension: to orbit a point OTHER than the origin, you'll have to
     // account for ORBIT_CENTER. Change ORBIT_CENTER, see what breaks, fix it.
-    //
+    force += -params.drag * p.vel;
+    force += params.turbulence * noise3(p.pos, time);
+    if p.kind == Kind::Smoke {
+        force += vec3(0.0, params.buoyancy, 0.0) * p.mass;
+    }
+
+    if p.pos.y < 0.0 {
+        let vn = p.vel.dot(GROUND_NORMAL) * GROUND_NORMAL;
+        let vt = p.vel - vn;
+        p.vel = (1.0 - params.friction) * vt - params.restitution * vn;
+        p.pos.y = 0.0;
+    }
     // ============ STAGE 4 (In-Class): For fun scaled + offset ===================
     offset * orbit_rot * trans * spin_rot * model_scale
 }

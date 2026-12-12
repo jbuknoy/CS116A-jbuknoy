@@ -45,12 +45,15 @@ mod earth_scenes;
 mod film;
 mod light;
 mod material;
+mod metal_scenes;
 mod mesh_scenes;
 mod obj;
 mod plane;
 mod polymesh;
 mod ray;
+mod reflection;
 mod render;
+mod rng;
 mod scene;
 mod shape;
 mod sphere;
@@ -65,7 +68,7 @@ use std::time::Instant;
 use camera::Camera;
 use glam::Vec3;
 use mesh_scenes::Demo;
-use render::render_scene;
+use render::{render_scene, render_with, ReflectionMode, RenderOptions, Sampling};
 
 const WIDTH: u32 = 1024;
 const HEIGHT: u32 = 768;
@@ -170,8 +173,48 @@ fn earth_demos() -> Vec<Demo> {
     demos
 }
 
+/// Final project: metal scenes. `spp` jittered samples per pixel (glossy
+/// reflection needs many), at the usual 1024 x 768.
+fn render_metal(file: &str, scene: &scene::Scene, camera: &Camera, options: &RenderOptions) -> Result<(), Box<dyn Error>> {
+    let start = Instant::now();
+    let film = render_with(camera, scene, WIDTH, HEIGHT, options);
+    let path = format!("renders/{file}");
+
+    film.save_png(&path)?;
+    println!("Saved {path} ({:.1}s)", start.elapsed().as_secs_f32());
+
+    Ok(())
+}
+
+fn metal_demos(filter: Option<&str>) -> Result<(), Box<dyn Error>> {
+    let camera = Camera::new(
+        Vec3::new(0.0, 3.2, 9.5),
+        Vec3::new(0.0, 0.9, -1.0),
+        ASPECT,
+        38.0_f32.to_radians(),
+    );
+    let scene = metal_scenes::three_metal_spheres();
+    let spp = std::env::var("SPP").ok().and_then(|v| v.parse().ok()).unwrap_or(64);
+
+    for (file, mode) in [
+        ("checkin_mirror.png", ReflectionMode::Mirror),
+        ("checkin_metal.png", ReflectionMode::Fresnel),
+    ] {
+        if filter.is_none_or(|f| file.contains(f)) {
+            render_metal(file, &scene, &camera, &RenderOptions::new(Sampling::Jittered(spp), mode))?;
+        }
+    }
+
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let mode = std::env::args().nth(1).unwrap_or_else(|| "earth".into());
+
+    if mode == "metals" {
+        fs::create_dir_all("renders")?;
+        return metal_demos(std::env::args().nth(2).as_deref());
+    }
 
     let demos = match mode.as_str() {
         "earth" => earth_demos(),

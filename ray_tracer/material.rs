@@ -41,6 +41,13 @@ pub struct Material {
     /// Optional picture that replaces the diffuse color point by point.
     /// Shared (`Arc`) so many shapes can use one loaded image.
     pub texture: Option<Arc<Texture>>,
+    /// Reflectance at normal incidence, `F0` in Schlick's Fresnel
+    /// approximation, as a color. Black (the default) means the surface does
+    /// not reflect its surroundings at all.
+    pub reflectance: Vec3,
+    /// Glossy blur of the reflection: 0 is a perfect mirror, larger values
+    /// scatter the reflection ray more (worn metal).
+    pub roughness: f32,
 }
 
 impl Material {
@@ -53,7 +60,39 @@ impl Material {
             shininess,
             emission: Vec3::ZERO,
             texture: None,
+            reflectance: Vec3::ZERO,
+            roughness: 0.0,
         }
+    }
+
+    /// A polished or worn metal: no diffuse term, a colored base
+    /// reflectance `f0` (Schlick Fresnel) and a `roughness` that blurs the
+    /// reflection. Lights still leave a highlight whose tightness follows the
+    /// roughness.
+    pub fn metal(f0: Vec3, roughness: f32) -> Self {
+        assert!(roughness >= 0.0, "Roughness cannot be negative");
+
+        // Blinn-Phong power that matches the glossy lobe's width.
+        let shininess = (2.0 / (roughness * roughness + 1e-4) - 2.0).clamp(6.0, 4000.0);
+
+        Self {
+            reflectance: f0,
+            roughness,
+            ..Self::new(Vec3::ZERO, f0, shininess)
+        }
+    }
+
+    /// Adds a Fresnel reflection (for example a faint clear-coat on a floor)
+    /// to an ordinary material.
+    pub fn with_reflection(mut self, f0: Vec3, roughness: f32) -> Self {
+        self.reflectance = f0;
+        self.roughness = roughness;
+        self
+    }
+
+    /// True for metals: reflective with no diffuse color.
+    pub fn is_metal(&self) -> bool {
+        self.diffuse == Vec3::ZERO && self.reflectance != Vec3::ZERO
     }
 
     /// A matte material with no specular highlight (pure Lambert shading).
