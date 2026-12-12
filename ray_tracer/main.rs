@@ -40,6 +40,7 @@
 //!                            every triangle and interpolates the normal
 //! ```
 
+mod armor_scenes;
 mod camera;
 mod earth_scenes;
 mod film;
@@ -196,6 +197,23 @@ fn metal_demos(filter: Option<&str>) -> Result<(), Box<dyn Error>> {
     );
     let scene = metal_scenes::three_metal_spheres();
     let spp = std::env::var("SPP").ok().and_then(|v| v.parse().ok()).unwrap_or(64);
+
+    let hero_camera = Camera::new(
+        Vec3::new(0.0, 2.4, 9.0),
+        Vec3::new(-0.1, 1.2, -0.3),
+        ASPECT,
+        40.0_f32.to_radians(),
+    );
+    let hero = armor_scenes::hero_scene();
+
+    for (file, mode) in [
+        ("hero_mirror.png", ReflectionMode::Mirror),
+        ("hero_metal.png", ReflectionMode::Fresnel),
+    ] {
+        if filter.is_none_or(|f| file.contains(f)) {
+            render_metal(file, &hero, &hero_camera, &RenderOptions::new(Sampling::Jittered(spp), mode))?;
+        }
+    }
 
     for (file, mode) in [
         ("checkin_mirror.png", ReflectionMode::Mirror),
