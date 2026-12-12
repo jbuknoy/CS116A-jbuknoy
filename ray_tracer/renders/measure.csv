@@ -1,0 +1,7 @@
+spp,rmse,seconds
+1,0.02480,0.06
+4,0.01377,0.30
+16,0.00712,0.89
+64,0.00364,3.53
+256,0.00199,12.88
+# resolution 512x384, reference 1024 spp, triangles 12402, threads 12
