@@ -87,11 +87,11 @@ reference uses different random numbers than the test renders.
 
 | samples per pixel | RMS error | render time |
 |---|---|---|
-| 1 | 0.0248 | 0.07 s |
-| 4 | 0.0138 | 0.28 s |
-| 16 | 0.0071 | 1.04 s |
-| 64 | 0.0036 | 3.55 s |
-| 256 | 0.0020 | 14.14 s |
+| 1 | 0.0248 | 0.06 s |
+| 4 | 0.0138 | 0.30 s |
+| 16 | 0.0071 | 0.89 s |
+| 64 | 0.0036 | 3.53 s |
+| 256 | 0.0020 | 12.88 s |
 
 Error falls as 1/sqrt(N): every 4x samples roughly halves it. The 256-sample
 value is limited partly by the noise left in the reference itself.
