@@ -8,11 +8,12 @@ mirror reflection from distributed ray tracing).
 
 | Perfect mirrors (base) | Fresnel + glossy (this project) |
 |---|---|
-| ![before](renders/hero_mirror.png) | ![after](renders/hero_metal.png) |
+| ![before](ray_tracer/renders/hero_mirror.png) | ![after](ray_tracer/renders/hero_metal.png) |
 
 Same scene, same camera, 1024x768, 256 samples per pixel.
 
 **Video (5 min):** <PASTE CANVAS / VIDEO LINK HERE>
+**Poster:** [ray_tracer/docs/Poster_PolishedMetal.pdf](ray_tracer/docs/Poster_PolishedMetal.pdf)
 
 ## Lectures this builds on
 
@@ -24,10 +25,15 @@ reflection, jittered supersampling, noise measurement), and BVHs
 
 ## Build and run
 
-Needs Rust (edition 2024) and the crates in `Cargo.toml` (`glam`, `image`).
-From a clean clone:
+The final project lives in the `ray_tracer/` folder (the rest of this repository
+is earlier coursework such as the Rustlings exercises, so **do not run `cargo`
+from the repository root**).
+
+Needs Rust (edition 2024) and the crates in `ray_tracer/Cargo.toml` (`glam`,
+`image`). From a clean clone:
 
 ```text
+cd ray_tracer
 cargo build --release
 cargo run --release -- metals hero_metal      # hero image (Fresnel + glossy)
 cargo run --release -- metals hero_mirror     # "before": perfect mirrors
@@ -42,10 +48,12 @@ with `SPP=256` (hero, mirror) and `SPP=64` (bug). The hero takes about 5
 minutes at 256 spp on 2 cores; use `SPP=16` for a quick preview.
 `REF_SPP` sets the reference samples for `measure` (default 1024).
 
-Images are written to `renders/`. Earlier course stages still run:
+Images are written to `ray_tracer/renders/`. Earlier course stages still run:
 `cargo run --release -- spheres | meshes | earth | all`.
 
 ## Where the technique lives
+
+All files are in `ray_tracer/`.
 
 | Idea | File / function |
 |---|---|
@@ -60,7 +68,7 @@ Images are written to `renders/`. Earlier course stages still run:
 | Deterministic per-sample random numbers | `rng.rs` |
 | Noise measurement and bug image | `main.rs`: `measure`, `bug_demo` |
 
-## Images (all in `renders/`)
+## Images (all in `ray_tracer/renders/`)
 
 - **Hero:** `hero_metal.png`
 - **Before / after pair (same camera):** `hero_mirror.png` / `hero_metal.png`
@@ -68,7 +76,7 @@ Images are written to `renders/`. Earlier course stages still run:
   reflection rays start on the surface they just left because the epsilon fix
   is removed: `t_min = 0`, no offset). The fix is in `render.rs`
   (`REFLECTION_BIAS = 1e-3`, `T_MIN = 1e-4`), shown in `hero_metal.png`.
-- **Measurement:** `noise_vs_spp.png`, data in `measure.csv`.
+- **Measurement:** `noise_vs_spp.png`, data in `measure.csv` (same folder).
 - Early check-in: `checkin_metal.png`, `checkin_mirror.png` (three spheres).
 
 ## Measurement: noise versus samples per pixel
@@ -79,18 +87,17 @@ reference uses different random numbers than the test renders.
 
 | samples per pixel | RMS error | render time |
 |---|---|---|
-| 1 | 0.0248 | 0.3 s |
-| 4 | 0.0138 | 1.1 s |
-| 16 | 0.0071 | 4.5 s |
-| 64 | 0.0037 | 18.3 s |
-| 256 | 0.0020 | 72.9 s |
+| 1 | 0.0248 | 0.07 s |
+| 4 | 0.0138 | 0.28 s |
+| 16 | 0.0071 | 1.04 s |
+| 64 | 0.0036 | 3.55 s |
+| 256 | 0.0020 | 14.14 s |
 
 Error falls as 1/sqrt(N): every 4x samples roughly halves it. The 256-sample
 value is limited partly by the noise left in the reference itself.
 
-Conditions: 512x384, reference 1024 spp, 12,402 triangles, 2 threads
-(`std::thread`), <HARDWARE: replace with your machine if you re-run this>
-(measured in a cloud sandbox with a 2-core Intel Xeon @ 2.30 GHz).
+Conditions: 512x384, reference 1024 spp, 12,402 triangles, 12 threads
+(`std::thread`), AMD Ryzen 5 4600H (6 cores / 12 threads), release build.
 
 ## Design notes and limits
 
