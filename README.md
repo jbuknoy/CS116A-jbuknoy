@@ -12,7 +12,7 @@ mirror reflection from distributed ray tracing).
 
 Same scene, same camera, 1024x768, 256 samples per pixel.
 
-**Video (5 min):** <PASTE CANVAS / VIDEO LINK HERE>
+**Video (5 min):** [Watch the 5-minute video on Canvas](https://sjsu.instructure.com/courses/1629277/assignments/7941849/submissions/4508526)
 **Poster:** [ray_tracer/docs/Poster_PolishedMetal.pdf](ray_tracer/docs/Poster_PolishedMetal.pdf)
 
 ## Lectures this builds on
